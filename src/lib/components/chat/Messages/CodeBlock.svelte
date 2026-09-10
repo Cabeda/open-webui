@@ -100,6 +100,122 @@
 		}, 1000);
 	};
 
+	// ─────────────────────────────────────────────────────────────────────────
+	// MAN customisation (MANAI-1699): download a code block as a file.
+	//
+	// Upstream OpenWebUI renders a download button for Markdown *tables* but not
+	// for fenced code blocks — a ```csv block can only be copied, not saved as a
+	// file. This adds a "Download" button next to "Copy" so any code block can be
+	// saved directly, with a sensible file extension derived from the fence `lang`.
+	//
+	// KEEP TRACKING UPSTREAM: this is an open upstream feature request.
+	//   https://github.com/open-webui/open-webui/issues/17122
+	// If upstream ships an inline code-block download button, REMOVE this
+	// customisation and adopt theirs (see patches/PATCH.md remove-when).
+	//
+	// Extension map: fence language → file extension. Extend as needed; anything
+	// not listed falls back to `.txt`, so the button always produces a usable
+	// file rather than guessing wrong.
+	const LANG_EXTENSIONS = {
+		csv: 'csv',
+		tsv: 'tsv',
+		json: 'json',
+		json5: 'json5',
+		jsonc: 'json',
+		yaml: 'yaml',
+		yml: 'yaml',
+		xml: 'xml',
+		html: 'html',
+		htm: 'html',
+		svg: 'svg',
+		markdown: 'md',
+		md: 'md',
+		toml: 'toml',
+		ini: 'ini',
+		sql: 'sql',
+		python: 'py',
+		py: 'py',
+		javascript: 'js',
+		js: 'js',
+		typescript: 'ts',
+		ts: 'ts',
+		jsx: 'jsx',
+		tsx: 'tsx',
+		java: 'java',
+		kotlin: 'kt',
+		kt: 'kt',
+		go: 'go',
+		golang: 'go',
+		rust: 'rs',
+		rs: 'rs',
+		c: 'c',
+		cpp: 'cpp',
+		'c++': 'cpp',
+		csharp: 'cs',
+		cs: 'cs',
+		php: 'php',
+		ruby: 'rb',
+		rb: 'rb',
+		swift: 'swift',
+		shell: 'sh',
+		bash: 'sh',
+		sh: 'sh',
+		zsh: 'sh',
+		powershell: 'ps1',
+		ps1: 'ps1',
+		dockerfile: 'dockerfile',
+		makefile: 'mk',
+		r: 'r',
+		scala: 'scala',
+		perl: 'pl',
+		lua: 'lua',
+		text: 'txt',
+		plaintext: 'txt',
+		txt: 'txt'
+	};
+
+	// Best-effort MIME type so browsers/OSes treat the download correctly.
+	const LANG_MIME = {
+		csv: 'text/csv',
+		tsv: 'text/tab-separated-values',
+		json: 'application/json',
+		yaml: 'application/yaml',
+		xml: 'application/xml',
+		html: 'text/html',
+		svg: 'image/svg+xml',
+		md: 'text/markdown'
+	};
+
+	let downloaded = false;
+
+	const downloadCode = () => {
+		const langKey = (lang || '').toLowerCase().trim();
+		const ext = LANG_EXTENSIONS[langKey] ?? 'txt';
+		const mime = LANG_MIME[ext] ?? 'text/plain';
+
+		// `id` is the per-code-block id; keep the filename readable and unique-ish.
+		const filename = `code-${id || Date.now()}.${ext}`;
+
+		// UTF-8 BOM for CSV so spreadsheet apps (notably Excel) read accented
+		// characters correctly — MANAI-1699 was reported with Portuguese data.
+		const parts = ext === 'csv' ? ['\uFEFF', _code] : [_code];
+		const blob = new Blob(parts, { type: `${mime};charset=utf-8` });
+		const url = URL.createObjectURL(blob);
+
+		const a = document.createElement('a');
+		a.href = url;
+		a.download = filename;
+		document.body.appendChild(a);
+		a.click();
+		document.body.removeChild(a);
+		URL.revokeObjectURL(url);
+
+		downloaded = true;
+		setTimeout(() => {
+			downloaded = false;
+		}, 1000);
+	};
+
 	const previewCode = () => {
 		onPreview(code);
 	};
@@ -517,6 +633,16 @@
 					<button
 						class="copy-code-button bg-none border-none transition rounded-md px-1.5 py-0.5 bg-white dark:bg-black"
 						on:click={copyCode}>{copied ? $i18n.t('Copied') : $i18n.t('Copy')}</button
+					>
+
+					<!--
+						MAN customisation (MANAI-1699): inline code-block download button.
+						KEEP TRACKING https://github.com/open-webui/open-webui/issues/17122 —
+						remove this button if/when upstream ships a native equivalent.
+					-->
+					<button
+						class="download-code-button bg-none border-none transition rounded-md px-1.5 py-0.5 bg-white dark:bg-black"
+						on:click={downloadCode}>{downloaded ? $i18n.t('Downloaded') : $i18n.t('Download')}</button
 					>
 
 					{#if preview && ['html', 'svg'].includes(lang)}
